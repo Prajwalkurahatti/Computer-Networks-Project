@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ICMP Network Monitor Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            color: #666;
+            font-size: 1.2em;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 25px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-secondary {
+            background: linear-gradient(45deg, #f093fb, #f5576c);
+            color: white;
+        }
+        
+        .btn-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(245, 87, 108, 0.4);
+        }
+        
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .card h3 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.5em;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+        
+        .status-up {
+            background: #28a745;
+        }
+        
+        .status-down {
+            background: #dc3545;
+        }
+        
+        .status-unknown {
+            background: #6c757d;
+        }
+        
+        @keyframes pulse {
+            0% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.5;
+            }
+            100% {
+                opacity: 1;
+            }
+        }
+        
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .metric:last-child {
+            border-bottom: none;
+        }
+        
+        .metric-value {
+            font-weight: 600;
+            color: #667eea;
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-top: 20px;
+        }
+        
+        .alert {
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            border-left: 4px solid;
+            animation: slideIn 0.3s ease;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(-100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        .alert-critical {
+            background: #f8d7da;
+            color: #721c24;
+            border-left-color: #dc3545;
+        }
+        
+        .alert-warning {
+            background: #fff3cd;
+            color: #856404;
+            border-left-color: #ffc107;
+        }
+        
+        .alert-info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border-left-color: #17a2b8;
+        }
+        
+        .health-score {
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .health-score-circle {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2em;
+            font-weight: bold;
+            color: white;
+            margin-bottom: 15px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .health-excellent {
+            background: linear-gradient(45deg, #28a745, #20c997);
+        }
+        
+        .health-good {
+            background: linear-gradient(45deg, #17a2b8, #007bff);
+        }
+        
+        .health-fair {
+            background: linear-gradient(45deg, #ffc107, #fd7e14);
+        }
+        
+        .health-poor {
+            background: linear-gradient(45deg, #dc3545, #e83e8c);
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            margin-left: 10px;
+            border: 2px solid #667eea;
+            border-right-color: transparent;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        
+        .anomaly-item {
+            background: rgba(248, 215, 218, 0.3);
+            border: 1px solid #f5c6cb;
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 8px;
+            font-size: 0.9em;
+        }
+        
+        .target-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .target-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .target-item:last-child {
+            border-bottom: none;
+        }
+        
+        .latency-value {
+            font-weight: 600;
+            padding: 4px 8px;
+            border-radius: 4px;
+            color: white;
+        }
+        
+        .latency-excellent {
+            background: #28a745;
+        }
+        
+        .latency-good {
+            background: #17a2b8;
+        }
+        
+        .latency-fair {
+            background: #ffc107;
+        }
+        
+        .latency-poor {
+            background: #dc3545;
+        }
+        
+        .responsive-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+        
+        .responsive-table th,
+        .responsive-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .responsive-table th {
+            background: #f8f9fa;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        @media (max-width: 768px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+            .controls {
+                flex-direction: column;
+            }
+            .header h1 {
+                font-size: 2em;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>ICMP Network Monitor</h1>
+            <p>Real-time network analysis and monitoring dashboard</p>
+        </div>
+
+        <div class="controls">
+            <button class="btn btn-primary" onclick="startCapture()">Start Packet Capture</button>
+            <button class="btn btn-secondary" onclick="stopCapture()">Stop Packet Capture</button>
+            <button class="btn btn-primary" onclick="startMonitoring()">Start Latency Monitor</button>
+            <button class="btn btn-secondary" onclick="stopMonitoring()">Stop Latency Monitor</button>
+        </div>
+
+        <div class="dashboard">
+            <!-- Network Health Card -->
+            <div class="card">
+                <h3>Network Health</h3>
+                <div class="health-score">
+                    <div id="healthScoreCircle" class="health-score-circle health-excellent">
+                        <span id="healthScore">100</span>
+                    </div>
+                    <div id="healthStatus">Excellent</div>
+                </div>
+            </div>
+
+            <!-- Latency Monitoring Card -->
+            <div class="card">
+                <h3>Latency Monitoring</h3>
+                <div class="target-list" id="latencyTargets">
+                    <div class="loading">Loading latency data...</div>
+                </div>
+            </div>
+
+            <!-- Traffic Analysis Card -->
+            <div class="card">
+                <h3>ICMP Traffic Analysis</h3>
+                <div class="metric">
+                    <span>Total Packets:</span>
+                    <span class="metric-value" id="totalPackets">0</span>
+                </div>
+                <div class="metric">
+                    <span>Packets/Minute:</span>
+                    <span class="metric-value" id="packetsPerMinute">0</span>
+                </div>
+                <div class="metric">
+                    <span>Avg Packet Size:</span>
+                    <span class="metric-value" id="avgPacketSize">0 bytes</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="trafficChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Anomaly Detection Card -->
+            <div class="card">
+                <h3>Recent Anomalies</h3>
+                <div id="anomaliesList">
+                    <div class="loading">No anomalies detected</div>
+                </div>
+            </div>
+
+            <!-- Network Alerts Card -->
+            <div class="card">
+                <h3>Network Alerts</h3>
+                <div id="alertsList">
+                    <div class="alert alert-info">System monitoring active</div>
+                </div>
+            </div>
+
+            <!-- Top Sources Card -->
+            <div class="card">
+                <h3>Top Traffic Sources</h3>
+                <table class="responsive-table">
+                    <thead>
+                        <tr>
+                            <th>Source IP</th>
+                            <th>Packets</th>
+                            <th>Percentage</th>
+                        </tr>
+                    </thead>
+                    <tbody id="topSources">
+                        <tr>
+                            <td colspan="3" class="loading">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Socket.IO connection
+        const socket = io();
+
+        // Charts
+        let trafficChart;
+        let latencyChart;
+
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            initCharts();
+            startDataUpdates();
+        });
+
+        // Initialize charts
+        function initCharts() {
+            // Traffic Chart
+            const trafficCtx = document.getElementById('trafficChart').getContext('2d');
+            trafficChart = new Chart(trafficCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        data: [],
+                        backgroundColor: [
+                            '#667eea', '#764ba2', '#f093fb', '#f5576c',
+                            '#4facfe', '#00f2fe', '#a8edea', '#fed6e3'
+                        ],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        // API functions
+        function startCapture() {
+            fetch('/api/start_capture', {
+                    method: 'POST'
+                })
+                .then(response => response.json())
+                .then(data => {
+                    showAlert('Packet capture started', 'info');
+                })
+                .catch(error => {
+                    showAlert('Error starting capture: ' + error, 'critical');
+                });
+        }
+
+        function stopCapture() {
+            fetch('/api/stop_capture', {
+                    method: 'POST'
+                })
+                .then(response => response.json())
+                .then(data => {
+                    showAlert('Packet capture stopped', 'info');
+                })
+                .catch(error => {
+                    showAlert('Error stopping capture: ' + error, 'critical');
+                });
+        }
+
+        function startMonitoring() {
+            const targets = ['10.10.1.2', '1.1.1.1', 'google.com', 'cloudflare.com'];
+            fetch('/api/start_monitoring', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        targets: targets
+                    })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    showAlert('Latency monitoring started', 'info');
+                })
+                .catch(error => {
+                    showAlert('Error starting monitoring: ' + error, 'critical');
+                });
+        }
+
+        function stopMonitoring() {
+            fetch('/api/stop_monitoring', {
+                    method: 'POST'
+                })
+                .then(response => response.json())
+                .then(data => {
+                    showAlert('Latency monitoring stopped', 'info');
+                })
+                .catch(error => {
+                    showAlert('Error stopping monitoring: ' + error, 'critical');
+                });
+        }
+
+        // Update dashboard data
+        function updateDashboard() {
+            fetch('/api/stats')
+                .then(response => response.json())
+                .then(data => {
+                    updateHealthScore(data.health_score);
+                    updateTrafficAnalysis(data.traffic_analysis);
+                    updateLatencyMonitoring(data.latency_monitoring);
+                    updateAnomalies(data.traffic_analysis.recent_anomalies || []);
+                    updateAlerts(data.alerts || []);
+                    updateTopSources(data.traffic_analysis.top_sources || {});
+                })
+                .catch(error => {
+                    console.error('Error fetching stats:', error);
+                });
+        }
+
+        // Update health score
+        function updateHealthScore(score) {
+            const scoreElement = document.getElementById('healthScore');
+            const circleElement = document.getElementById('healthScoreCircle');
+            const statusElement = document.getElementById('healthStatus');
+
+            scoreElement.textContent = Math.round(score);
+
+            // Update circle color and status
+            circleElement.className = 'health-score-circle';
+            if (score >= 90) {
+                circleElement.classList.add('health-excellent');
+                statusElement.textContent = 'Excellent';
+            } else if (score >= 70) {
+                circleElement.classList.add('health-good');
+                statusElement.textContent = 'Good';
+            } else if (score >= 50) {
+                circleElement.classList.add('health-fair');
+                statusElement.textContent = 'Fair';
+            } else {
+                circleElement.classList.add('health-poor');
+                statusElement.textContent = 'Poor';
+            }
+        }
+
+        // Update traffic analysis
+        function updateTrafficAnalysis(data) {
+            document.getElementById('totalPackets').textContent = data.total_packets || 0;
+            document.getElementById('packetsPerMinute').textContent = data.packets_per_minute || 0;
+            document.getElementById('avgPacketSize').textContent =
+                Math.round(data.avg_packet_size || 0) + ' bytes';
+
+            // Update traffic chart
+            if (data.icmp_types && Object.keys(data.icmp_types).length > 0) {
+                const types = Object.keys(data.icmp_types);
+                const values = Object.values(data.icmp_types);
+                const labels = types.map(type => getICMPTypeName(type));
+
+                trafficChart.data.labels = labels;
+                trafficChart.data.datasets[0].data = values;
+                trafficChart.update();
+            }
+        }
+
+        // Update latency monitoring
+        function updateLatencyMonitoring(data) {
+            const container = document.getElementById('latencyTargets');
+            container.innerHTML = '';
+
+            Object.entries(data).forEach(([target, stats]) => {
+                const div = document.createElement('div');
+                div.className = 'target-item';
+
+                const status = stats.status || 'unknown';
+                const latency = stats.current_latency || 0;
+                const packetLoss = stats.packet_loss_rate || 0;
+
+                div.innerHTML = `
+                    <div>
+                        <span class="status-indicator status-${status}"></span>
+                        <strong>${target}</strong>
+                        <div style="font-size: 0.8em; color: #666;">
+                            Loss: ${packetLoss.toFixed(1)}%
+                        </div>
+                    </div>
+                    <div>
+                        <span class="latency-value ${getLatencyClass(latency)}">
+                            ${latency ? latency.toFixed(1) + 'ms' : 'N/A'}
+                        </span>
+                    </div>
+                `;
+
+                container.appendChild(div);
+            });
+        }
+
+        // Update anomalies
+        function updateAnomalies(anomalies) {
+            const container = document.getElementById('anomaliesList');
+            container.innerHTML = '';
+
+            if (anomalies.length === 0) {
+                container.innerHTML = '<div class="loading">No anomalies detected</div>';
+                return;
+            }
+
+            anomalies.forEach(anomaly => {
+                const div = document.createElement('div');
+                div.className = 'anomaly-item';
+                div.innerHTML = `
+                    <strong>${anomaly.type}</strong>: ${anomaly.description}
+                    <div style="font-size: 0.8em; color: #666;">
+                        ${new Date(anomaly.timestamp * 1000).toLocaleString()}
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // Update alerts
+        function updateAlerts(alerts) {
+            const container = document.getElementById('alertsList');
+            container.innerHTML = '';
+
+            if (alerts.length === 0) {
+                container.innerHTML = '<div class="alert alert-info">No alerts</div>';
+                return;
+            }
+
+            alerts.forEach(alert => {
+                const div = document.createElement('div');
+                div.className = `alert alert-${alert.severity}`;
+                div.innerHTML = `
+                    <strong>${alert.severity.toUpperCase()}</strong>: ${alert.message}
+                    <div style="font-size: 0.8em; margin-top: 5px;">
+                        ${new Date(alert.timestamp).toLocaleString()}
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // Update top sources
+        function updateTopSources(sources) {
+            const tbody = document.getElementById('topSources');
+            tbody.innerHTML = '';
+
+            if (Object.keys(sources).length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3">No traffic data</td></tr>';
+                return;
+            }
+
+            const entries = Object.entries(sources);
+            const total = entries.reduce((sum, [_, count]) => sum + count, 0);
+
+            entries.slice(0, 5).forEach(([ip, count]) => {
+                const row = document.createElement('tr');
+                const percentage = ((count / total) * 100).toFixed(1);
+                row.innerHTML = `
+                    <td>${ip}</td>
+                    <td>${count}</td>
+                    <td>${percentage}%</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        // Helper functions
+        function getICMPTypeName(type) {
+            const names = {
+                0: 'Echo Reply',
+                3: 'Dest Unreachable',
+                8: 'Echo Request',
+                11: 'Time Exceeded',
+                12: 'Parameter Problem'
+            };
+            return names[type] || `Type ${type}`;
+        }
+
+        function getLatencyClass(latency) {
+            if (latency < 50) return 'latency-excellent';
+            if (latency < 100) return 'latency-good';
+            if (latency < 200) return 'latency-fair';
+            return 'latency-poor';
+        }
+
+        function showAlert(message, type) {
+            const container = document.getElementById('alertsList');
+            const alert = document.createElement('div');
+            alert.className = `alert alert-${type}`;
+            alert.innerHTML = `
+                <strong>${type.toUpperCase()}</strong>: ${message}
+                <div style="font-size: 0.8em; margin-top: 5px;">
+                    ${new Date().toLocaleString()}
+                </div>
+            `;
+            container.insertBefore(alert, container.firstChild);
+
+            // Remove after 10 seconds
+            setTimeout(() => {
+                if (alert.parentNode) {
+                    alert.parentNode.removeChild(alert);
+                }
+            }, 10000);
+        }
+
+        // Start periodic updates
+        function startDataUpdates() {
+            updateDashboard();
+            setInterval(updateDashboard, 5000); // Update every 5 seconds
+        }
+    </script>
+</body>
+
+</html>
